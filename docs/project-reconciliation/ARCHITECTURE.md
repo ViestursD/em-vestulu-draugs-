@@ -1,66 +1,78 @@
-# Projectu pirmkodu salīdzināšanas sistēma — pilotprojekts
+# Worker failu stāvokļa salīdzināšanas sistēma
 
 ## Mērķis
 
-Izstrādāt atkārtojamu un drošu procesu, kas katram projektam reģistrē un salīdzina trīs neatkarīgus avotus:
+Izstrādāt atkārtojamu un drošu procesu, kas nosaka, kādas izmaiņas projektu Worker failos vēl nav nonākušas produkcijā, salīdzinot četrus neatkarīgus avotus.
 
-1. lokālo projekta kopiju (Mac vai citu darba vidi);
-2. GitHub repozitoriju, tā commit un branch vēsturi;
-3. pagaidu R2 arhīvu, kas izveidots pirms salīdzināšanas.
+Pirmais pilots ir **EM Vēstuļu Draugs** (ViestursD/em-vestulu-draugs-). Pēc pilota pārbaudīšanas mehānismu pielāgos pārējiem projektiem.
 
-Pirmais pilots ir **EM Vēstuļu Draugs** (ViestursD/em-vestulu-draugs-). Pēc pilota pārbaudīšanas to pašu mehānismu pielāgos pārējiem projektiem.
+## Galvenais princips — Production ir etalons
+
+**Produkcijā faktiski izvietotais Worker failu stāvoklis ir pareizais sākuma stāvoklis (baseline).** Salīdzināšanu sākam no Production, nevis pieņemam, ka GitHub vai kāda lokālā kopija automātiski ir pareiza.
+
+Jāfiksē arī produkcijā izvietotā versija/tag un Worker identifikators, ja šie dati ir pieejami. GitHub tags vai branch nosaukums pats par sevi nav pierādījums tam, kas patiešām ir izvietots Production.
+
+## Četri salīdzināšanas avoti
+
+1. **production** — faktiski izvietotie Worker faili; etalons.
+2. **mac_mini** — Mac mini lokālie projekta faili.
+3. **mac** — Mac lokālie projekta faili.
+4. **github** — GitHub repozitorija faili, branch, tags un commit.
+
+Katram avotam izveido atsevišķu, laikā fiksētu snapshot. Salīdzināšanas pārskatā jāparāda gan katra avota atšķirības pret Production, gan atšķirības starp pārējiem avotiem, lai nezaudētu izmaiņas, kas vēl nav produkcijā.
+
+## Salīdzināšanas loģika
+
+1. Nolasīt Production faktisko Worker failu stāvokli un izvietojuma metadatus.
+2. Izveidot atsevišķus snapshot no Mac mini, Mac un GitHub.
+3. Katram failam savākt relatīvo ceļu, tipu, izmēru, SHA-256 un pieejamos avota metadatus.
+4. Salīdzināt katru avotu ar Production etalonu.
+5. Papildus salīdzināt Mac mini, Mac un GitHub savā starpā.
+6. Katram failam uzrādīt, vai tas ir identisks Production, pievienots, izmainīts vai dzēsts attiecīgajā avotā; ja avoti savā starpā atšķiras, uzrādīt visas versijas atsevišķi.
+7. Izveidot pārskatu ar faila ceļu, avotu, statusu, hash un versijas/commit informāciju. Nekādas izmaiņas netiek automātiski pārnestas.
+
+SHA-256 ir galvenais failu satura salīdzināšanas kritērijs. Git blob SHA ir papildu Git identitātes pazīme, nevis SHA-256 aizvietotājs.
+
+## R2 arhīvu loma
+
+R2 arhīvi ir **papildu rezerves un atjaunošanas avots**, nevis aizvietotājs četriem pamatavotiem. Tos var izmantot, lai pārbaudītu vai atjaunotu agrāku lokālās vides stāvokli un atrastu arhivētas izmaiņas.
+
+Esošos R2 arhīvus un lokālās kopijas nedrīkst dzēst, kamēr visu projektu salīdzināšana, atjaunošanas pārbaude un rezultātu apstiprināšana nav pabeigta.
 
 ## Drošības principi
 
-- Šis ir izstrādes/pārbaudes rīks. Tas nemaina un neizvieto Production Worker.
-- Sākotnējie lokālie faili, GitHub branch un R2 arhīvi ir tikai lasāmi salīdzināšanas avoti.
+- Production ir tikai lasāms etalons. Šis rīks neveic deploy un nemaina Production Worker.
+- Mac mini, Mac un GitHub avoti sākotnēji ir tikai lasāmi.
 - Nekādu automātisku merge, overwrite, push, deploy vai dzēšanas darbību.
 - Atšķirība nav kļūda: katrs avots var saturēt unikālu, saglabājamu darbu.
 - R2 arhīvus dzēš tikai pēc visu projektu salīdzināšanas, atjaunošanas pārbaudes un atsevišķa apstiprinājuma.
 - Noslēpumi (.env, .dev.vars, API atslēgas, privātie sertifikāti) netiek ierakstīti D1, žurnālos vai GitHub. To klātbūtni reģistrē tikai kā sensitīvu failu metadatus.
-- Nekāds saturs netiek nosūtīts uz ārējiem AI pakalpojumiem bez atsevišķas atļaujas.
+- Nekāds pirmkoda saturs netiek nosūtīts ārējiem AI pakalpojumiem bez atsevišķas atļaujas.
 
-## Avotu modelis
+## Snapshot un datu glabāšana
 
-Katrs projekta avots tiek reģistrēts kā atsevišķs snapshot:
-
-- local: lokālā mape un tās Git stāvoklis;
-- github: repozitorijs, branch, commit SHA un failu koks;
-- r2_archive: arhīva objekta atslēga, daļu saraksts, izmērs un kontrolsumma.
-
-Snapshot ir nemainīgs novērojums konkrētā laikā. Ja avots mainās, izveido jaunu snapshot, nevis pārraksta veco.
-
-## Salīdzināšanas loģika
-
-1. Izveido projekta un avotu inventarizāciju.
-2. Savāc failu ceļus, tipu, izmēru, Git blob SHA (ja pieejams) un SHA-256.
-3. Atsevišķi reģistrē Git commit/branch informāciju.
-4. Salīdzina failu identitāti un saturu starp avotiem.
-5. Katram failam piešķir statusu: same, only_local, only_github, only_r2, different, sensitive_skipped vai unreadable.
-6. Izveido pārskatāmu atšķirību sarakstu; neatrisinātās atšķirības paliek atvērtas.
-7. Atjaunošanas pārbaude notiek izolētā pagaidu direktorijā, nevis virs darba kopijas.
-
-SHA-256 ir galvenais satura salīdzināšanas kritērijs. Git blob SHA izmanto kā papildu Git identitātes pazīmi, nevis kā SHA-256 aizvietotāju.
-
-## Datu glabāšana
+Katrs snapshot ir nemainīgs novērojums konkrētā laikā. Ja avots mainās, izveido jaunu snapshot, nevis pārraksta veco.
 
 - D1: projektu, avotu snapshot, failu metadatu, salīdzināšanas rezultātu un audita notikumu reģistrs.
-- R2: oriģinālie arhīvi, lielie manifesti un, ja nepieciešams, atsevišķi salīdzināšanas artefakti.
-- Lokālais disks: tikai darba kopijas un pagaidu atjaunošanas testi.
+- R2: oriģinālie arhīvi, lielie manifesti un salīdzināšanas artefakti, ja nepieciešams.
+- Lokālais disks: darba kopijas un pagaidu atjaunošanas testi.
 
-D1 nesaglabā pilnu pirmkodu. R2 saglabā arhīvu objektus; D1 glabā to atsauces un kontrolsummas.
+D1 nesaglabā pilnu pirmkodu. D1 glabā atsauces un kontrolsummas.
 
-## Pilotprojekta robežas
+## Pilotprojekta robežas un secība
 
-Pirmajā iterācijā tiek izstrādāta datu shēma, avotu inventarizācija, manifestu formāts un salīdzināšanas pārskats. Esošā EM Vēstuļu Draugs PHP lietotnes darbība un tās datubāze netiek mainīta. Jaunais rīks sākotnēji darbojas atsevišķi no publiskās lietotnes.
+Pirmajā iterācijā tiek izstrādāts manifestu formāts un lokālo/GitHub avotu salīdzināšanas dzinējs ar testiem. Pēc tam tiek pievienota Production Worker faktiskā stāvokļa nolasīšana, lai Production kļūtu par salīdzināšanas etalonu. Mac mini un Mac tiek reģistrēti kā atsevišķi avoti.
+
+Esošās lietotnes darbība un tās datubāze netiek mainīta. Jaunais rīks sākotnēji darbojas atsevišķi.
 
 ## Pieņemšanas kritēriji
 
-- Katram no trim avotiem var izveidot snapshot.
-- Viena un tā paša faila saturs visos avotos dod same.
-- Atšķirīgs saturs dod different, nepārrakstot nevienu avotu.
-- Trūkstošs fails tiek korekti identificēts kā only_*.
+- Katram no četriem avotiem var izveidot atsevišķu snapshot.
+- Production snapshot satur faktiskās izvietotās versijas identifikāciju, ja platforma to nodrošina.
+- Katram failam var noteikt, vai tas sakrīt ar Production.
+- Pārskatā redzamas arī atšķirības starp Mac mini, Mac un GitHub.
+- Vienāds saturs dod identisku SHA-256; atšķirīgs saturs tiek uzrādīts kā atšķirība.
+- Trūkstošs vai papildus esošs fails tiek korekti identificēts.
 - Sensitīvu failu saturs netiek nolasīts vai saglabāts pārskatā.
-- R2 arhīva daļas un kopējais arhīvs ir pārbaudāmi pēc kontrolsummām.
-- Visas izmaiņas un apstiprinājumi ir auditējami.
-- Nav nevienas automātiskas dzēšanas vai izvietošanas darbības.
+- R2 arhīvi paliek neskarti līdz atsevišķam apstiprinājumam.
+- Nav nevienas automātiskas failu pārkopēšanas, dzēšanas, Git darbības vai izvietošanas.
